@@ -5,16 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -25,6 +21,7 @@ import com.example.hybridtracker.ui.screens.LiftScreen
 import com.example.hybridtracker.ui.screens.RunScreen
 import com.example.hybridtracker.ui.screens.StatsScreen
 import com.example.hybridtracker.ui.screens.TodayScreen
+import com.example.hybridtracker.ui.state.HybridViewModel
 import com.example.hybridtracker.ui.theme.HybridTrackerTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,24 +37,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun HybridTrackerApp() {
+fun HybridTrackerApp(
+    viewModel: HybridViewModel = viewModel()
+) {
     val navController = rememberNavController()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 BottomNavItem.items.forEach { item ->
                     val isSelected = currentRoute == item.route
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = {
                             navController.navigate(item.route) {
-                                // Keeps back stack clean & preserves tab state
                                 popUpTo(navController.graph.findStartDestination().id) {
                                     saveState = true
                                 }
@@ -84,8 +81,33 @@ fun HybridTrackerApp() {
             startDestination = BottomNavItem.Today.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(BottomNavItem.Today.route) { TodayScreen() }
-            composable(BottomNavItem.Lift.route) { LiftScreen() }
+            composable(BottomNavItem.Today.route) {
+                TodayScreen(
+                    week = uiState.week,
+                    workoutsBySplit = uiState.workoutsBySplit,
+                    weeklyVolumeKg = uiState.weeklyVolumeKg,
+                    weeklyDistanceKm = uiState.weeklyDistanceKm,
+                    onUpdateDay = viewModel::updateDaySchedule,
+                    onAddExercise = viewModel::addExerciseToSplit,
+                    onRemoveExercise = viewModel::removeExerciseFromSplit,
+                    onStartWorkout = {
+                        navController.navigate(BottomNavItem.Lift.route)
+                    }
+                )
+            }
+            composable(BottomNavItem.Lift.route) {
+                LiftScreen(
+                    activeSplit = uiState.activeSplit,
+                    workoutsBySplit = uiState.workoutsBySplit,
+                    remainingSeconds = uiState.remainingRestSeconds,
+                    isTimerRunning = uiState.isRestTimerRunning,
+                    onSelectSplit = viewModel::selectSplit,
+                    onToggleSet = viewModel::toggleSet,
+                    onAddSet = viewModel::addSet,
+                    onRemoveSet = viewModel::removeSet,
+                    onDismissTimer = viewModel::dismissRestTimer
+                )
+            }
             composable(BottomNavItem.Run.route) { RunScreen() }
             composable(BottomNavItem.Stats.route) { StatsScreen() }
         }

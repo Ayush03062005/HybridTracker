@@ -34,14 +34,7 @@ private fun PlaceholderLayout(title: String, metric: String, subtitle: String) {
     }
 }
 
-@Composable
-fun TodayScreen() = PlaceholderLayout("Today", "Mon • Upper Body", "Scheduled workout hub")
 
-@Composable
-fun LiftScreen() = PlaceholderLayout("Lift", "00:90", "Sets, reps & rest timer")
 
-@Composable
-fun RunScreen() = PlaceholderLayout("Run", "05:12 /km", "GPS pace & live timer")
 
-@Composable
-fun StatsScreen() = PlaceholderLayout("Stats", "12,450 kg", "Weekly volume & distance")
+

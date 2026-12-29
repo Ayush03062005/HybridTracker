@@ -12,38 +12,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 @Composable
-fun LiftScreen() {
-    var workoutsBySplit by remember { mutableStateOf(initialLiftWorkouts) }
+fun LiftScreen(
+    activeSplit: String,
+    workoutsBySplit: Map<String, List<DummyExercise>>,
+    remainingSeconds: Int,
+    isTimerRunning: Boolean,
+    onSelectSplit: (String) -> Unit,
+    onToggleSet: (Int, Int) -> Unit,
+    onAddSet: (Int) -> Unit,
+    onRemoveSet: (Int) -> Unit,
+    onDismissTimer: () -> Unit
+) {
     val splitKeys = listOf("Full Body A", "Full Body B", "Full Body C")
     val splitLabels = mapOf(
         "Full Body A" to "Mon • A",
         "Full Body B" to "Wed • B",
         "Full Body C" to "Fri • C"
     )
-    var activeSplit by remember { mutableStateOf("Full Body B") }
-
-    var remainingSeconds by remember { mutableIntStateOf(0) }
-    var isTimerRunning by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isTimerRunning, remainingSeconds) {
-        if (isTimerRunning && remainingSeconds > 0) {
-            delay(1000L)
-            remainingSeconds -= 1
-        } else if (remainingSeconds == 0) {
-            isTimerRunning = false
-        }
-    }
-
     val exercises = workoutsBySplit[activeSplit] ?: emptyList()
 
     Box(
@@ -64,19 +58,10 @@ fun LiftScreen() {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "ACTIVE LIFT",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = activeSplit,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        Text("ACTIVE LIFT", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(activeSplit, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
                     }
 
-                    // Schedule Switcher Pills (Mon / Wed / Fri)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         splitKeys.forEach { split ->
                             val selected = split == activeSplit
@@ -84,7 +69,7 @@ fun LiftScreen() {
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.clickable { activeSplit = split }
+                                modifier = Modifier.clickable { onSelectSplit(split) }
                             ) {
                                 Text(
                                     text = splitLabels[split] ?: split,
@@ -103,51 +88,9 @@ fun LiftScreen() {
             itemsIndexed(exercises) { exerciseIndex, exercise ->
                 ExerciseCard(
                     exercise = exercise,
-                    onToggleSet = { setIndex ->
-                        val updated = exercises.mapIndexed { eIdx, ex ->
-                            if (eIdx != exerciseIndex) ex
-                            else ex.copy(
-                                sets = ex.sets.mapIndexed { sIdx, set ->
-                                    if (sIdx != setIndex) set
-                                    else {
-                                        val nowDone = !set.isDone
-                                        if (nowDone) {
-                                            remainingSeconds = ex.restSeconds
-                                            isTimerRunning = true
-                                        }
-                                        set.copy(isDone = nowDone)
-                                    }
-                                }
-                            )
-                        }
-                        workoutsBySplit = workoutsBySplit + (activeSplit to updated)
-                    },
-                    onAddSet = {
-                        val updated = exercises.mapIndexed { eIdx, ex ->
-                            if (eIdx != exerciseIndex) ex
-                            else {
-                                val last = ex.sets.lastOrNull()
-                                val newSet = DummySet(
-                                    setNumber = ex.sets.size + 1,
-                                    previous = last?.previous ?: "-",
-                                    kg = last?.kg ?: "0",
-                                    reps = last?.reps ?: "10",
-                                    isDone = false
-                                )
-                                ex.copy(sets = ex.sets + newSet)
-                            }
-                        }
-                        workoutsBySplit = workoutsBySplit + (activeSplit to updated)
-                    },
-                    onRemoveSet = {
-                        if (exercise.sets.size > 1) {
-                            val updated = exercises.mapIndexed { eIdx, ex ->
-                                if (eIdx != exerciseIndex) ex
-                                else ex.copy(sets = ex.sets.dropLast(1))
-                            }
-                            workoutsBySplit = workoutsBySplit + (activeSplit to updated)
-                        }
-                    }
+                    onToggleSet = { setIndex -> onToggleSet(exerciseIndex, setIndex) },
+                    onAddSet = { onAddSet(exerciseIndex) },
+                    onRemoveSet = { onRemoveSet(exerciseIndex) }
                 )
             }
         }
@@ -160,13 +103,7 @@ fun LiftScreen() {
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
         ) {
-            RestTimerBar(
-                secondsLeft = remainingSeconds,
-                onDismiss = {
-                    isTimerRunning = false
-                    remainingSeconds = 0
-                }
-            )
+            RestTimerBar(secondsLeft = remainingSeconds, onDismiss = onDismissTimer)
         }
     }
 }
@@ -183,30 +120,14 @@ private fun ExerciseCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = exercise.muscleGroup,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(exercise.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Text(exercise.muscleGroup, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            // Left-aligned Rest & Note Pills
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.background
-                ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -216,10 +137,7 @@ private fun ExerciseCard(
                         Text("Rest: ${formatRestLabel(exercise.restSeconds)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.background
-                ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -243,11 +161,7 @@ private fun ExerciseCard(
                 SetRow(set = set, onToggle = { onToggleSet(index) })
             }
 
-            // Side-by-side − Remove & + Add Set Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onRemoveSet,
                     enabled = exercise.sets.size > 1,
@@ -331,17 +245,11 @@ private fun RestTimerBar(secondsLeft: Int, onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Timer, contentDescription = "Rest Timer", tint = MaterialTheme.colorScheme.primary)
                 Text("Rest Timer", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(formatClock(secondsLeft), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Outlined.Close, contentDescription = "Skip rest", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -351,13 +259,12 @@ private fun RestTimerBar(secondsLeft: Int, onDismiss: () -> Unit) {
     }
 }
 
-private fun formatRestLabel(totalSeconds: Int): String {
-    return if (totalSeconds < 60) "${totalSeconds}s"
+private fun formatRestLabel(totalSeconds: Int): String =
+    if (totalSeconds < 60) "${totalSeconds}s"
     else {
         val m = totalSeconds / 60
         val s = totalSeconds % 60
         if (s == 0) "${m}m" else "${m}m ${s}s"
     }
-}
 
 private fun formatClock(totalSeconds: Int): String = "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)

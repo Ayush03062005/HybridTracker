@@ -4,27 +4,50 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
+    week: List<DummyDayStatus>,
+    workoutsBySplit: Map<String, List<DummyExercise>>,
+    weeklyVolumeKg: Double,
+    weeklyDistanceKm: Double,
+    onUpdateDay: (
+        dayId: String,
+        newType: SessionType,
+        newTitle: String,
+        isOverride: Boolean,
+        targetDistanceKm: String,
+        targetPace: String
+    ) -> Unit,
+    onAddExercise: (
+        split: String,
+        name: String,
+        muscleGroup: String,
+        setsCount: Int,
+        restSeconds: Int
+    ) -> Unit,
+    onRemoveExercise: (split: String, exerciseIndex: Int) -> Unit,
     onStartWorkout: () -> Unit = {}
 ) {
-    var week by remember { mutableStateOf(initialWeek) }
     var selectedDay by remember { mutableStateOf<DummyDayStatus?>(null) }
     var showWeeklyEditor by remember { mutableStateOf(false) }
+    var editingTemplateDay by remember { mutableStateOf<DummyDayStatus?>(null) }
 
     val today = week.firstOrNull { it.isToday } ?: week[2]
-    val todayWorkout = initialLiftWorkouts[today.workoutTitle] ?: emptyList()
+    val todayWorkout = workoutsBySplit[today.workoutTitle] ?: emptyList()
     val exerciseCount = todayWorkout.size
     val totalSets = todayWorkout.sumOf { it.sets.size }
 
@@ -52,7 +75,7 @@ fun TodayScreen(
             }
         }
 
-        // Option 1 Hero Workout Card (No 50 min, no exercise list, no Last:4d)
+        // Option 1 Hero Workout Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -92,7 +115,6 @@ fun TodayScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    // Quick-Stats Strip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -204,13 +226,21 @@ fun TodayScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MetricMiniCard(label = "Volume", value = "4,820 kg", modifier = Modifier.weight(1f))
-                MetricMiniCard(label = "Distance", value = "11.4 km", modifier = Modifier.weight(1f))
+                MetricMiniCard(
+                    label = "Volume",
+                    value = "%,.0f kg".format(weeklyVolumeKg),
+                    modifier = Modifier.weight(1f)
+                )
+                MetricMiniCard(
+                    label = "Distance",
+                    value = "%.1f km".format(weeklyDistanceKm),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 
-    // Bottom Sheet: Past Summary OR Upcoming/Today Override
+    // Bottom Sheet 1: Tapping a Day Pill (Past Summary OR Upcoming/Today Editor)
     selectedDay?.let { day ->
         ModalBottomSheet(
             onDismissRequest = { selectedDay = null },
@@ -221,15 +251,11 @@ fun TodayScreen(
             } else {
                 EditDaySheetContent(
                     day = day,
-                    onSave = { updatedType, updatedTitle, isOverride ->
-                        week = week.map {
-                            if (it.id == day.id) it.copy(
-                                sessionType = updatedType,
-                                workoutTitle = updatedTitle,
-                                label = updatedType.label,
-                                isOverridden = isOverride
-                            ) else it
-                        }
+                    workoutsBySplit = workoutsBySplit,
+                    onAddExercise = onAddExercise,
+                    onRemoveExercise = onRemoveExercise,
+                    onSave = { updatedType, updatedTitle, isOverride, dist, pace ->
+                        onUpdateDay(day.id, updatedType, updatedTitle, isOverride, dist, pace)
                         selectedDay = null
                     }
                 )
@@ -237,7 +263,7 @@ fun TodayScreen(
         }
     }
 
-    // Bottom Sheet: Weekly Template Editor
+    // Bottom Sheet 2: Weekly Template List ("Edit Weekly Plan")
     if (showWeeklyEditor) {
         ModalBottomSheet(
             onDismissRequest = { showWeeklyEditor = false },
@@ -246,6 +272,7 @@ fun TodayScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -256,7 +283,7 @@ fun TodayScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Tap any day on the week strip to customize or swap between Lift, Run, and Rest.",
+                    text = "Tap any day below to customize its routine or edit exercises.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -269,17 +296,44 @@ fun TodayScreen(
                             .background(MaterialTheme.colorScheme.background)
                             .clickable {
                                 showWeeklyEditor = false
-                                selectedDay = day
+                                editingTemplateDay = day
                             }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(day.dayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Text(day.workoutTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = day.dayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = day.workoutTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
+        }
+    }
+
+    // Bottom Sheet 3: Editing a Day's Repeating Template (Always editable, even Mon/Tue)
+    editingTemplateDay?.let { day ->
+        ModalBottomSheet(
+            onDismissRequest = { editingTemplateDay = null },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            EditDaySheetContent(
+                day = day,
+                workoutsBySplit = workoutsBySplit,
+                onAddExercise = onAddExercise,
+                onRemoveExercise = onRemoveExercise,
+                onSave = { updatedType, updatedTitle, isOverride, dist, pace ->
+                    onUpdateDay(day.id, updatedType, updatedTitle, isOverride, dist, pace)
+                    editingTemplateDay = null
+                }
+            )
         }
     }
 }
@@ -379,11 +433,13 @@ private fun PastDaySheetContent(day: DummyDayStatus, onClose: () -> Unit) {
 @Composable
 private fun EditDaySheetContent(
     day: DummyDayStatus,
-    onSave: (SessionType, String, Boolean) -> Unit
+    workoutsBySplit: Map<String, List<DummyExercise>>,
+    onAddExercise: (split: String, name: String, muscleGroup: String, setsCount: Int, restSeconds: Int) -> Unit,
+    onRemoveExercise: (split: String, exerciseIndex: Int) -> Unit,
+    onSave: (SessionType, String, Boolean, String, String) -> Unit
 ) {
     var selectedType by remember { mutableStateOf(day.sessionType) }
 
-    // Available workout templates for each session type
     val liftOptions = listOf("Full Body A", "Full Body B", "Full Body C")
     val runOptions = listOf("Easy Run", "Tempo Run", "Long Run")
 
@@ -400,23 +456,28 @@ private fun EditDaySheetContent(
     var targetDistance by remember { mutableStateOf(day.targetDistanceKm) }
     var targetPace by remember { mutableStateOf(day.targetPace) }
 
-    val previewExercises = initialLiftWorkouts[selectedTitle] ?: emptyList()
+    var showAddForm by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newMuscle by remember { mutableStateOf("") }
+    var newSets by remember { mutableStateOf("3") }
+    var newRestSec by remember { mutableStateOf("90") }
+
+    val previewExercises = workoutsBySplit[selectedTitle] ?: emptyList()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 8.dp)
             .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         Text(
-            text = "${day.dayName} • Planned Session",
+            text = "${day.dayName} • ${if (selectedType == SessionType.LIFT) selectedTitle else "Planned Session"}",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
 
-        // 1. Session Type Toggle (Lift | Run | Rest)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SessionType.entries.forEach { type ->
                 FilterChip(
@@ -431,14 +492,8 @@ private fun EditDaySheetContent(
             }
         }
 
-        // 2. Dynamic Options based on selected type
         when (selectedType) {
             SessionType.LIFT -> {
-                Text(
-                    text = "Select Split",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -460,41 +515,130 @@ private fun EditDaySheetContent(
                                 color = if (isSelected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 10.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
 
-                // Planned Exercises Preview
+                // Editable Exercises List
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background, RoundedCornerShape(12.dp))
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "PLANNED EXERCISES (${previewExercises.size})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    previewExercises.forEach { ex ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "• ${ex.name} (${ex.sets.size} sets)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "EXERCISES (${previewExercises.size})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = if (showAddForm) "Cancel" else "+ Add Exercise",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { showAddForm = !showAddForm }
+                        )
+                    }
+
+                    previewExercises.forEachIndexed { idx, ex ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ex.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${ex.muscleGroup} • ${ex.sets.size} sets",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "✕",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clickable { onRemoveExercise(selectedTitle, idx) }
+                                    .padding(8.dp)
+                            )
+                        }
+                    }
+
+                    if (showAddForm) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            label = { Text("Exercise name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = newMuscle,
+                            onValueChange = { newMuscle = it },
+                            label = { Text("Muscle group (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = newSets,
+                                onValueChange = { newSets = it },
+                                label = { Text("Sets") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = newRestSec,
+                                onValueChange = { newRestSec = it },
+                                label = { Text("Rest (s)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                onAddExercise(
+                                    selectedTitle,
+                                    newName,
+                                    newMuscle,
+                                    newSets.toIntOrNull() ?: 3,
+                                    newRestSec.toIntOrNull() ?: 90
+                                )
+                                newName = ""
+                                newMuscle = ""
+                                showAddForm = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text("Add to $selectedTitle", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
 
             SessionType.RUN -> {
-                Text(
-                    text = "Select Run Type",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -516,13 +660,12 @@ private fun EditDaySheetContent(
                                 color = if (isSelected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 10.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
 
-                // Editable Target Distance & Pace
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -560,9 +703,8 @@ private fun EditDaySheetContent(
             }
         }
 
-        // 3. Save Actions
         Button(
-            onClick = { onSave(selectedType, selectedTitle, true) },
+            onClick = { onSave(selectedType, selectedTitle, true, targetDistance, targetPace) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -576,7 +718,7 @@ private fun EditDaySheetContent(
         }
 
         OutlinedButton(
-            onClick = { onSave(selectedType, selectedTitle, false) },
+            onClick = { onSave(selectedType, selectedTitle, false, targetDistance, targetPace) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -593,16 +735,8 @@ private fun HeroStatItem(value: String, label: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(text = value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -611,14 +745,9 @@ private fun MetricMiniCard(label: String, value: String, modifier: Modifier = Mo
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(text = value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
         }
