@@ -4,12 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hybridtracker.data.local.*
+import com.example.hybridtracker.service.RestTimerService
 import com.example.hybridtracker.ui.screens.DummyDayStatus
 import com.example.hybridtracker.ui.screens.DummyExercise
 import com.example.hybridtracker.ui.screens.DummySet
 import com.example.hybridtracker.ui.screens.SessionType
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -18,11 +17,8 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
     private val dao = HybridDatabase.getInstance(application).hybridDao()
 
     private val _activeSplit = MutableStateFlow("Full Body B")
-    private val _remainingRestSeconds = MutableStateFlow(0)
-    private val _isRestTimerRunning = MutableStateFlow(false)
     private val _prMessage = MutableStateFlow<String?>(null)
 
-    private var timerJob: Job? = null
     private var latestWeekEntities: List<WeeklyScheduleEntity> = emptyList()
     private var latestExercisesWithSets: List<ExerciseWithSets> = emptyList()
 
@@ -30,8 +26,8 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
         dao.observeWeek(),
         dao.observeAllExercisesWithSets(),
         _activeSplit,
-        _remainingRestSeconds,
-        _isRestTimerRunning
+        RestTimerService.remainingSeconds,
+        RestTimerService.isRunning
     ) { weekEntities, exercisesWithSets, activeSplit, restSeconds, timerRunning ->
         latestWeekEntities = weekEntities
         latestExercisesWithSets = exercisesWithSets
@@ -180,7 +176,7 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
             dao.updateSet(targetSet.copy(isDone = nowDone))
         }
         if (nowDone) {
-            startRestTimer(item.exercise.restSeconds)
+            startRestTimer(item.exercise.restSeconds, item.exercise.name)
         }
     }
 
@@ -216,23 +212,10 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissRestTimer() {
-        timerJob?.cancel()
-        _isRestTimerRunning.value = false
-        _remainingRestSeconds.value = 0
+        RestTimerService.stop(getApplication())
     }
 
-    private fun startRestTimer(seconds: Int) {
-        timerJob?.cancel()
-        _remainingRestSeconds.value = seconds
-        _isRestTimerRunning.value = true
-        timerJob = viewModelScope.launch {
-            var left = seconds
-            while (left > 0) {
-                delay(1000L)
-                left -= 1
-                _remainingRestSeconds.value = left
-            }
-            _isRestTimerRunning.value = false
-        }
+    private fun startRestTimer(seconds: Int, exerciseName: String) {
+        RestTimerService.start(getApplication(), seconds, exerciseName)
     }
 }
