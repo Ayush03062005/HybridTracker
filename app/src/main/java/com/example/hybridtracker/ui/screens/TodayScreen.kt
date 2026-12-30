@@ -16,6 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +65,8 @@ fun TodayScreen(
     val todayWorkout = workoutsBySplit[today.workoutTitle] ?: emptyList()
     val exerciseCount = todayWorkout.size
     val totalSets = todayWorkout.sumOf { it.sets.size }
+    val context = LocalContext.current
+    val currentWeek = remember { getCurrentTrainingWeek(context) }
 
     LazyColumn(
         modifier = Modifier
@@ -75,7 +80,7 @@ fun TodayScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "${today.dayName.uppercase()} • WEEK 4",
+                    text = "${today.dayName.uppercase()} • WEEK $currentWeek",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -115,7 +120,7 @@ fun TodayScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "W4",
+                            text = "W$currentWeek",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -764,4 +769,20 @@ private fun MetricMiniCard(label: String, value: String, modifier: Modifier = Mo
             Text(text = value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
+}
+
+private fun getCurrentTrainingWeek(context: Context): Int {
+    val prefs = context.getSharedPreferences("hybrid_tracker_prefs", Context.MODE_PRIVATE)
+    val startKey = "start_epoch_day"
+    val todayEpochDay = LocalDate.now().toEpochDay()
+
+    val startEpochDay = if (prefs.contains(startKey)) {
+        prefs.getLong(startKey, todayEpochDay)
+    } else {
+        prefs.edit().putLong(startKey, todayEpochDay).apply()
+        todayEpochDay
+    }
+
+    val daysElapsed = (todayEpochDay - startEpochDay).coerceAtLeast(0)
+    return (daysElapsed / 7).toInt() + 1
 }

@@ -11,12 +11,13 @@ import com.example.hybridtracker.ui.screens.DummySet
 import com.example.hybridtracker.ui.screens.SessionType
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class HybridViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dao = HybridDatabase.getInstance(application).hybridDao()
 
-    private val _activeSplit = MutableStateFlow("Full Body B")
+    private val _activeSplit = MutableStateFlow("Full Body A")
     private val _prMessage = MutableStateFlow<String?>(null)
 
     private var latestWeekEntities: List<WeeklyScheduleEntity> = emptyList()
@@ -38,6 +39,8 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
         latestWeekEntities = weekEntities
         latestExercisesWithSets = exercisesWithSets
 
+        val todayIndex = LocalDate.now().dayOfWeek.value - 1 // Mon=0 ... Sun=6
+
         val weekUi = weekEntities.map { e ->
             DummyDayStatus(
                 id = e.id,
@@ -47,8 +50,8 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
                 sessionType = e.sessionType,
                 workoutTitle = e.workoutTitle,
                 isCompleted = e.isCompleted,
-                isToday = e.id == "wed",
-                isPast = e.sortOrder < 2,
+                isToday = e.sortOrder == todayIndex,
+                isPast = e.sortOrder < todayIndex,
                 isOverridden = e.isOverridden,
                 targetDistanceKm = e.targetDistanceKm,
                 targetPace = e.targetPace,
@@ -129,6 +132,7 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
         targetPace: String
     ) {
         val current = latestWeekEntities.firstOrNull { it.id == dayId } ?: return
+        val todayIndex = LocalDate.now().dayOfWeek.value - 1
         viewModelScope.launch {
             dao.updateDay(
                 current.copy(
@@ -143,7 +147,7 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
                     targetPace = targetPace
                 )
             )
-            if (dayId == "wed" && newType == SessionType.LIFT) {
+            if (current.sortOrder == todayIndex && newType == SessionType.LIFT) {
                 _activeSplit.value = newTitle
             }
         }
