@@ -59,6 +59,8 @@ fun HybridTrackerApp(
 
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val workoutLogs by viewModel.workoutLogs.collectAsStateWithLifecycle()
+    val runLogs by viewModel.runLogs.collectAsStateWithLifecycle()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
@@ -125,8 +127,15 @@ fun HybridTrackerApp(
                     onDismissTimer = viewModel::dismissRestTimer
                 )
             }
-            composable(BottomNavItem.Run.route) { RunScreen() }
-            composable(BottomNavItem.Stats.route) { StatsScreen() }
+            composable(BottomNavItem.Run.route) {
+                RunScreen(onFinishRun = viewModel::saveCompletedRun)
+            }
+            composable(BottomNavItem.Stats.route) {
+                StatsScreen(
+                    workoutLogs = workoutLogs,
+                    runLogs = runLogs
+                )
+            }
         }
     }
 }

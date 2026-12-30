@@ -50,4 +50,30 @@ interface HybridDao {
 
     @Delete
     suspend fun deleteSet(set: SetTemplateEntity)
+
+    // --- Workout & Run History Logs ---
+    @Query("SELECT * FROM workout_logs ORDER BY dateMillis ASC")
+    fun observeWorkoutLogs(): Flow<List<WorkoutLogEntity>>
+
+    @Insert
+    suspend fun insertWorkoutLog(log: WorkoutLogEntity)
+
+    @Insert
+    suspend fun insertWorkoutLogs(logs: List<WorkoutLogEntity>)
+
+    @Query("SELECT COUNT(*) FROM workout_logs")
+    suspend fun countWorkoutLogs(): Int
+
+    @Query("SELECT * FROM run_logs ORDER BY dateMillis ASC")
+    fun observeRunLogs(): Flow<List<RunLogEntity>>
+
+    @Insert
+    suspend fun insertRunLog(log: RunLogEntity)
+
+    @Insert
+    suspend fun insertRunLogs(logs: List<RunLogEntity>)
+
+    @Query("SELECT COUNT(*) FROM run_logs")
+    suspend fun countRunLogs(): Int
+
 }

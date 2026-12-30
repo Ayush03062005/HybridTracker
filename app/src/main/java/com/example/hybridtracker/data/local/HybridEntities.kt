@@ -53,3 +53,22 @@ data class SetTemplateEntity(
     val reps: String,
     val isDone: Boolean = false
 )
+
+@Entity(tableName = "workout_logs")
+data class WorkoutLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateMillis: Long,
+    val splitName: String,
+    val totalVolumeKg: Double,
+    val totalSets: Int
+)
+
+@Entity(tableName = "run_logs")
+data class RunLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateMillis: Long,
+    val distanceKm: Double,
+    val elapsedSeconds: Int,
+    val avgPacePerKm: String,
+    val elevationGainM: Double
+)

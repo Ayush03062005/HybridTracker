@@ -16,9 +16,11 @@ class Converters {
     entities = [
         WeeklyScheduleEntity::class,
         ExerciseTemplateEntity::class,
-        SetTemplateEntity::class
+        SetTemplateEntity::class,
+        WorkoutLogEntity::class,
+        RunLogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -35,7 +37,9 @@ abstract class HybridDatabase : RoomDatabase() {
                     context.applicationContext,
                     HybridDatabase::class.java,
                     "hybrid_tracker.db"
-                ).build()
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
                 INSTANCE = instance
                 instance
             }

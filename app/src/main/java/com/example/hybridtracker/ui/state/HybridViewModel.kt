@@ -22,6 +22,12 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
     private var latestWeekEntities: List<WeeklyScheduleEntity> = emptyList()
     private var latestExercisesWithSets: List<ExerciseWithSets> = emptyList()
 
+    val workoutLogs: StateFlow<List<WorkoutLogEntity>> = dao.observeWorkoutLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val runLogs: StateFlow<List<RunLogEntity>> = dao.observeRunLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val uiState: StateFlow<HybridUiState> = combine(
         dao.observeWeek(),
         dao.observeAllExercisesWithSets(),
@@ -92,6 +98,26 @@ class HybridViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectSplit(split: String) {
         _activeSplit.value = split
+    }
+
+    fun saveCompletedRun(
+        distanceKm: Double,
+        elapsedSeconds: Int,
+        avgPacePerKm: String,
+        elevationGainM: Double
+    ) {
+        if (elapsedSeconds < 5) return
+        viewModelScope.launch {
+            dao.insertRunLog(
+                RunLogEntity(
+                    dateMillis = System.currentTimeMillis(),
+                    distanceKm = distanceKm,
+                    elapsedSeconds = elapsedSeconds,
+                    avgPacePerKm = avgPacePerKm,
+                    elevationGainM = elevationGainM
+                )
+            )
+        }
     }
 
     fun updateDaySchedule(

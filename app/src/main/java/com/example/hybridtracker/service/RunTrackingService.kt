@@ -155,7 +155,8 @@ class RunTrackingService : Service() {
     private fun stopRun() {
         timerJob?.cancel()
         fusedLocationClient.removeLocationUpdates(locationCallback)
-        _state.update { it.copy(isTracking = false, isPaused = false) }
+        lastLocation = null
+        _state.value = RunTrackingState()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

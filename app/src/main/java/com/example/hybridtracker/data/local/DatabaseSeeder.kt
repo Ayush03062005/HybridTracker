@@ -7,7 +7,6 @@ object DatabaseSeeder {
     suspend fun seedIfEmpty(dao: HybridDao) {
         if (dao.countWeekRows() > 0) return
 
-        // 1. Seed weekly schedule
         val weekEntities = initialWeek.mapIndexed { index, day ->
             WeeklyScheduleEntity(
                 id = day.id,
@@ -16,17 +15,16 @@ object DatabaseSeeder {
                 label = day.label,
                 sessionType = day.sessionType,
                 workoutTitle = day.workoutTitle,
-                isCompleted = day.isCompleted,
-                isOverridden = day.isOverridden,
+                isCompleted = false,
+                isOverridden = false,
                 targetDistanceKm = day.targetDistanceKm,
                 targetPace = day.targetPace,
-                pastSummary = day.pastSummary,
+                pastSummary = "",
                 sortOrder = index
             )
         }
         dao.insertWeek(weekEntities)
 
-        // 2. Seed Full Body A / B / C exercises and sets
         initialLiftWorkouts.forEach { (splitName, exercises) ->
             exercises.forEachIndexed { exIndex, ex ->
                 val exId = dao.insertExercise(
@@ -42,10 +40,10 @@ object DatabaseSeeder {
                     SetTemplateEntity(
                         exerciseId = exId,
                         setNumber = set.setNumber,
-                        previous = set.previous,
-                        kg = set.kg,
-                        reps = set.reps,
-                        isDone = set.isDone
+                        previous = "-",
+                        kg = "0",
+                        reps = "0",
+                        isDone = false
                     )
                 }
                 dao.insertSets(setEntities)

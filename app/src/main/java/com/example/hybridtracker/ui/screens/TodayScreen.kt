@@ -46,7 +46,19 @@ fun TodayScreen(
     var showWeeklyEditor by remember { mutableStateOf(false) }
     var editingTemplateDay by remember { mutableStateOf<DummyDayStatus?>(null) }
 
-    val today = week.firstOrNull { it.isToday } ?: week[2]
+    if (week.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
+
+    val today = week.firstOrNull { it.isToday } ?: week.first()
     val todayWorkout = workoutsBySplit[today.workoutTitle] ?: emptyList()
     val exerciseCount = todayWorkout.size
     val totalSets = todayWorkout.sumOf { it.sets.size }

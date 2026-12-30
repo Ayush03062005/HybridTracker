@@ -31,7 +31,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hybridtracker.service.RunTrackingService
 
 @Composable
-fun RunScreen() {
+fun RunScreen(
+    onFinishRun: (distanceKm: Double, elapsedSeconds: Int, avgPacePerKm: String, elevationGainM: Double) -> Unit = { _, _, _, _ -> }
+) {
     val context = LocalContext.current
     val state by RunTrackingService.state.collectAsStateWithLifecycle()
     val accentColor = MaterialTheme.colorScheme.primary
@@ -282,12 +284,20 @@ fun RunScreen() {
                         }
 
                         OutlinedButton(
-                            onClick = { RunTrackingService.stop(context) },
+                            onClick = {
+                                onFinishRun(
+                                    state.distanceKm,
+                                    state.elapsedSeconds,
+                                    state.avgPacePerKm,
+                                    state.elevationGainMeters
+                                )
+                                RunTrackingService.stop(context)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(56.dp),
                             shape = RoundedCornerShape(16.dp)
-                        ) {
+                        ){
                             Icon(
                                 Icons.Outlined.Stop,
                                 contentDescription = "Finish",
